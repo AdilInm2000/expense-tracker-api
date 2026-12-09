@@ -1,0 +1,18 @@
+package com.expensetracker.repository;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+
+import org.springframework.data.jpa.repository.JpaRepository;
+
+import com.expensetracker.model.Expense;
+import com.expensetracker.model.ExpenseCategory;
+
+public interface ExpenseRepository extends JpaRepository<Expense, Long>
+{
+
+	List<Expense> findByCategory(ExpenseCategory category);
+	List<Expense> findByDateBetween(LocalDate startDate, LocalDate endDate);
+	List<Expense> findByAmountBetween(BigDecimal low, BigDecimal high);
+}
