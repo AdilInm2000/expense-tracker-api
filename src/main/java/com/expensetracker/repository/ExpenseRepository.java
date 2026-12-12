@@ -15,4 +15,5 @@ public interface ExpenseRepository extends JpaRepository<Expense, Long>
 	List<Expense> findByCategory(ExpenseCategory category);
 	List<Expense> findByDateBetween(LocalDate startDate, LocalDate endDate);
 	List<Expense> findByAmountBetween(BigDecimal low, BigDecimal high);
+	List<Expense> findByCategoryAndDateBetween(ExpenseCategory category, LocalDate startDate, LocalDate endDate);
 }

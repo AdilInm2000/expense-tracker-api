@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.expensetracker.dto.CategorySummaryDTO;
 import com.expensetracker.dto.ExpenseRequestDTO;
 import com.expensetracker.dto.ExpenseResponseDTO;
 import com.expensetracker.dto.MonthlySummaryDTO;
@@ -81,11 +82,21 @@ public class ExpenseController
 	{
 		return expenseService.getMonthlySummary(month);
 	}
-	@GetMapping("amount-range")
+	@GetMapping("/amount-range")
 	public List<ExpenseResponseDTO> getExpensesByAmountRange(@RequestParam BigDecimal min,
 															 @RequestParam BigDecimal max)
 	{
 		return expenseService.getExpensesByAmountRange(min, max);
 	}
-
+	@GetMapping("/category-summary")
+	public List<CategorySummaryDTO> getCategorySummary()
+	{
+		return expenseService.getCategorySummary();
+	}
+	@GetMapping("/filter")
+	public List<ExpenseResponseDTO> getExpensesByCategoryAndMonth(@RequestParam ExpenseCategory category,
+																  @RequestParam YearMonth month)
+	{
+		return expenseService.getExpensesByCategoryAndMonth(category, month);
+	}
 }

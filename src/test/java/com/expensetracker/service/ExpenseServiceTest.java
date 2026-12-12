@@ -1,0 +1,420 @@
+package com.expensetracker.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import com.expensetracker.dto.CategorySummaryDTO;
+import com.expensetracker.dto.ExpenseRequestDTO;
+import com.expensetracker.dto.ExpenseResponseDTO;
+import com.expensetracker.dto.MonthlySummaryDTO;
+import com.expensetracker.exception.ExpenseNotFoundException;
+import com.expensetracker.model.Expense;
+import com.expensetracker.model.ExpenseCategory;
+import com.expensetracker.repository.ExpenseRepository;
+
+/**
+ * Unit tests for ExpenseService.
+ * The repository is mocked, so no Spring context and no database are needed.
+ */
+@ExtendWith(MockitoExtension.class)
+class ExpenseServiceTest
+{
+	@Mock
+	private ExpenseRepository expenseRepository;
+
+	@InjectMocks
+	private ExpenseService expenseService;
+
+	// ---------- helpers ----------
+
+	// The entity has no setId(), so we set the generated id by reflection
+	private Expense expense(Long id, String description, String amount,
+							ExpenseCategory category, LocalDate date)
+	{
+		Expense expense = new Expense(description, new BigDecimal(amount), category, date);
+		ReflectionTestUtils.setField(expense, "id", id);
+		return expense;
+	}
+
+	private ExpenseRequestDTO request(String description, String amount,
+									  ExpenseCategory category, LocalDate date)
+	{
+		return new ExpenseRequestDTO(description, new BigDecimal(amount), category, date);
+	}
+
+	// ---------- createExpense ----------
+
+	@Test
+	@DisplayName("createExpense saves the entity built from the request and returns the saved data")
+	void createExpense_validRequest_savesAndReturnsResponse()
+	{
+		LocalDate date = LocalDate.of(2026, 12, 1);
+		ExpenseRequestDTO request = request("Pizza", "12.50", ExpenseCategory.FOOD, date);
+		when(expenseRepository.save(any(Expense.class)))
+				.thenReturn(expense(1L, "Pizza", "12.50", ExpenseCategory.FOOD, date));
+
+		ExpenseResponseDTO response = expenseService.createExpense(request);
+
+		// what was handed to the repository
+		ArgumentCaptor<Expense> captor = ArgumentCaptor.forClass(Expense.class);
+		verify(expenseRepository).save(captor.capture());
+		Expense saved = captor.getValue();
+		assertThat(saved.getDescription()).isEqualTo("Pizza");
+		assertThat(saved.getAmount()).isEqualByComparingTo("12.50");
+		assertThat(saved.getCategory()).isEqualTo(ExpenseCategory.FOOD);
+		assertThat(saved.getDate()).isEqualTo(date);
+
+		// what the caller gets back
+		assertThat(response.id()).isEqualTo(1L);
+		assertThat(response.description()).isEqualTo("Pizza");
+		assertThat(response.amount()).isEqualByComparingTo("12.50");
+		assertThat(response.category()).isEqualTo(ExpenseCategory.FOOD);
+		assertThat(response.date()).isEqualTo(date);
+	}
+
+	// ---------- getAllExpenses ----------
+
+	@Test
+	@DisplayName("getAllExpenses maps every entity to a response DTO")
+	void getAllExpenses_withData_returnsMappedList()
+	{
+		when(expenseRepository.findAll()).thenReturn(List.of(
+				expense(1L, "Pizza", "12.50", ExpenseCategory.FOOD, LocalDate.of(2026, 12, 1)),
+				expense(2L, "Bus", "1.50", ExpenseCategory.TRANSPORT, LocalDate.of(2026, 12, 2))));
+
+		List<ExpenseResponseDTO> result = expenseService.getAllExpenses();
+
+		assertThat(result).hasSize(2);
+		assertThat(result).extracting(ExpenseResponseDTO::description)
+						  .containsExactly("Pizza", "Bus");
+		assertThat(result).extracting(ExpenseResponseDTO::id)
+						  .containsExactly(1L, 2L);
+	}
+
+	@Test
+	@DisplayName("getAllExpenses returns an empty list when there are no expenses")
+	void getAllExpenses_noData_returnsEmptyList()
+	{
+		when(expenseRepository.findAll()).thenReturn(List.of());
+
+		assertThat(expenseService.getAllExpenses()).isEmpty();
+	}
+
+	// ---------- getExpensesByCategory ----------
+
+	@Test
+	@DisplayName("getExpensesByCategory returns the expenses of that category")
+	void getExpensesByCategory_existingCategory_returnsMappedList()
+	{
+		when(expenseRepository.findByCategory(ExpenseCategory.FOOD)).thenReturn(List.of(
+				expense(1L, "Pizza", "12.50", ExpenseCategory.FOOD, LocalDate.of(2026, 12, 1)),
+				expense(3L, "Groceries", "40.00", ExpenseCategory.FOOD, LocalDate.of(2026, 12, 3))));
+
+		List<ExpenseResponseDTO> result = expenseService.getExpensesByCategory(ExpenseCategory.FOOD);
+
+		assertThat(result).hasSize(2);
+		assertThat(result).allMatch(dto -> dto.category() == ExpenseCategory.FOOD);
+	}
+
+	// ---------- getExpenseById ----------
+
+	@Test
+	@DisplayName("getExpenseById returns the expense when it exists")
+	void getExpenseById_existingId_returnsExpense()
+	{
+		when(expenseRepository.findById(1L)).thenReturn(Optional.of(
+				expense(1L, "Pizza", "12.50", ExpenseCategory.FOOD, LocalDate.of(2026, 12, 1))));
+
+		ExpenseResponseDTO result = expenseService.getExpenseById(1L);
+
+		assertThat(result.id()).isEqualTo(1L);
+		assertThat(result.description()).isEqualTo("Pizza");
+	}
+
+	@Test
+	@DisplayName("getExpenseById throws ExpenseNotFoundException when the id does not exist")
+	void getExpenseById_missingId_throwsNotFound()
+	{
+		when(expenseRepository.findById(99L)).thenReturn(Optional.empty());
+
+		assertThatThrownBy(() -> expenseService.getExpenseById(99L))
+				.isInstanceOf(ExpenseNotFoundException.class)
+				.hasMessageContaining("99");
+	}
+
+	// ---------- deleteExpense ----------
+
+	@Test
+	@DisplayName("deleteExpense deletes the expense when it exists")
+	void deleteExpense_existingId_deletes()
+	{
+		when(expenseRepository.existsById(1L)).thenReturn(true);
+
+		expenseService.deleteExpense(1L);
+
+		verify(expenseRepository).deleteById(1L);
+	}
+
+	@Test
+	@DisplayName("deleteExpense throws and deletes nothing when the id does not exist")
+	void deleteExpense_missingId_throwsNotFoundAndDoesNotDelete()
+	{
+		when(expenseRepository.existsById(99L)).thenReturn(false);
+
+		assertThatThrownBy(() -> expenseService.deleteExpense(99L))
+				.isInstanceOf(ExpenseNotFoundException.class)
+				.hasMessageContaining("99");
+
+		verify(expenseRepository, never()).deleteById(any());
+	}
+
+	// ---------- updateExpense ----------
+
+	@Test
+	@DisplayName("updateExpense overwrites every field of the existing expense")
+	void updateExpense_existingId_updatesAllFields()
+	{
+		Expense existing = expense(1L, "Pizza", "12.50", ExpenseCategory.FOOD, LocalDate.of(2026, 12, 1));
+		LocalDate newDate = LocalDate.of(2026, 12, 5);
+		ExpenseRequestDTO request = request("Train ticket", "25.00", ExpenseCategory.TRAVEL, newDate);
+		when(expenseRepository.findById(1L)).thenReturn(Optional.of(existing));
+		when(expenseRepository.save(any(Expense.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+		ExpenseResponseDTO result = expenseService.updateExpense(1L, request);
+
+		assertThat(result.id()).isEqualTo(1L);
+		assertThat(result.description()).isEqualTo("Train ticket");
+		assertThat(result.amount()).isEqualByComparingTo("25.00");
+		assertThat(result.category()).isEqualTo(ExpenseCategory.TRAVEL);
+		assertThat(result.date()).isEqualTo(newDate);
+		verify(expenseRepository).save(existing);
+	}
+
+	@Test
+	@DisplayName("updateExpense throws and saves nothing when the id does not exist")
+	void updateExpense_missingId_throwsNotFoundAndDoesNotSave()
+	{
+		when(expenseRepository.findById(99L)).thenReturn(Optional.empty());
+		ExpenseRequestDTO request = request("Pizza", "12.50", ExpenseCategory.FOOD, LocalDate.of(2026, 12, 1));
+
+		assertThatThrownBy(() -> expenseService.updateExpense(99L, request))
+				.isInstanceOf(ExpenseNotFoundException.class)
+				.hasMessageContaining("99");
+
+		verify(expenseRepository, never()).save(any());
+	}
+
+	// ---------- getExpensesByDateRange ----------
+
+	@Test
+	@DisplayName("getExpensesByDateRange passes the dates to the repository and maps the result")
+	void getExpensesByDateRange_returnsMappedList()
+	{
+		LocalDate start = LocalDate.of(2026, 12, 1);
+		LocalDate end = LocalDate.of(2026, 12, 31);
+		when(expenseRepository.findByDateBetween(start, end)).thenReturn(List.of(
+				expense(1L, "Pizza", "12.50", ExpenseCategory.FOOD, LocalDate.of(2026, 12, 10))));
+
+		List<ExpenseResponseDTO> result = expenseService.getExpensesByDateRange(start, end);
+
+		assertThat(result).hasSize(1);
+		assertThat(result.get(0).description()).isEqualTo("Pizza");
+	}
+
+	// ---------- getMonthlySummary ----------
+
+	@Test
+	@DisplayName("getMonthlySummary sums the amounts and counts the expenses of the month")
+	void getMonthlySummary_withExpenses_returnsTotalAndCount()
+	{
+		YearMonth month = YearMonth.of(2026, 12);
+		when(expenseRepository.findByDateBetween(LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31)))
+				.thenReturn(List.of(
+						expense(1L, "Pizza", "12.50", ExpenseCategory.FOOD, LocalDate.of(2026, 12, 1)),
+						expense(2L, "Bus", "1.50", ExpenseCategory.TRANSPORT, LocalDate.of(2026, 12, 2)),
+						expense(3L, "Groceries", "40.25", ExpenseCategory.FOOD, LocalDate.of(2026, 12, 3))));
+
+		MonthlySummaryDTO summary = expenseService.getMonthlySummary(month);
+
+		assertThat(summary.month()).isEqualTo(month);
+		assertThat(summary.totalExpenses()).isEqualByComparingTo("54.25");
+		assertThat(summary.numberOfExpenses()).isEqualTo(3);
+	}
+
+	@Test
+	@DisplayName("getMonthlySummary returns zero total and zero count for a month without expenses")
+	void getMonthlySummary_noExpenses_returnsZero()
+	{
+		YearMonth month = YearMonth.of(2026, 11);
+		when(expenseRepository.findByDateBetween(LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30)))
+				.thenReturn(List.of());
+
+		MonthlySummaryDTO summary = expenseService.getMonthlySummary(month);
+
+		assertThat(summary.totalExpenses()).isEqualByComparingTo(BigDecimal.ZERO);
+		assertThat(summary.numberOfExpenses()).isZero();
+	}
+
+	@Test
+	@DisplayName("getMonthlySummary uses the real last day of the month (February, non-leap year)")
+	void getMonthlySummary_february_usesLastDayOfMonth()
+	{
+		when(expenseRepository.findByDateBetween(LocalDate.of(2026, 2, 1), LocalDate.of(2026, 2, 28)))
+				.thenReturn(List.of());
+
+		expenseService.getMonthlySummary(YearMonth.of(2026, 2));
+
+		verify(expenseRepository).findByDateBetween(LocalDate.of(2026, 2, 1), LocalDate.of(2026, 2, 28));
+	}
+
+	// ---------- getExpensesByAmountRange ----------
+
+	@Test
+	@DisplayName("getExpensesByAmountRange returns the expenses inside the range")
+	void getExpensesByAmountRange_validRange_returnsMappedList()
+	{
+		BigDecimal low = new BigDecimal("10.00");
+		BigDecimal high = new BigDecimal("50.00");
+		when(expenseRepository.findByAmountBetween(low, high)).thenReturn(List.of(
+				expense(1L, "Pizza", "12.50", ExpenseCategory.FOOD, LocalDate.of(2026, 12, 1))));
+
+		List<ExpenseResponseDTO> result = expenseService.getExpensesByAmountRange(low, high);
+
+		assertThat(result).hasSize(1);
+		assertThat(result.get(0).amount()).isEqualByComparingTo("12.50");
+	}
+
+	@Test
+	@DisplayName("getExpensesByAmountRange accepts min equal to max")
+	void getExpensesByAmountRange_equalBounds_isAllowed()
+	{
+		BigDecimal amount = new BigDecimal("10.00");
+		when(expenseRepository.findByAmountBetween(amount, amount)).thenReturn(List.of());
+
+		assertThat(expenseService.getExpensesByAmountRange(amount, amount)).isEmpty();
+	}
+
+	@Test
+	@DisplayName("getExpensesByAmountRange throws IllegalArgumentException when min is greater than max")
+	void getExpensesByAmountRange_minGreaterThanMax_throwsAndSkipsRepository()
+	{
+		BigDecimal low = new BigDecimal("50.00");
+		BigDecimal high = new BigDecimal("10.00");
+
+		assertThatThrownBy(() -> expenseService.getExpensesByAmountRange(low, high))
+				.isInstanceOf(IllegalArgumentException.class)
+				.hasMessageContaining("Minimum amount");
+
+		verify(expenseRepository, never()).findByAmountBetween(any(), any());
+	}
+
+	@Test
+	@DisplayName("getExpensesByAmountRange compares by value, so 10.0 and 10.00 are treated as equal")
+	void getExpensesByAmountRange_sameValueDifferentScale_isAllowed()
+	{
+		BigDecimal low = new BigDecimal("10.0");
+		BigDecimal high = new BigDecimal("10.00");
+		when(expenseRepository.findByAmountBetween(low, high)).thenReturn(List.of());
+
+		assertThat(expenseService.getExpensesByAmountRange(low, high)).isEmpty();
+	}
+
+	// ---------- getCategorySummary ----------
+
+	@Test
+	@DisplayName("getCategorySummary returns one summary per category with total and count")
+	void getCategorySummary_multipleCategories_groupsTotalsAndCounts()
+	{
+		when(expenseRepository.findAll()).thenReturn(List.of(
+				expense(1L, "Pizza", "12.50", ExpenseCategory.FOOD, LocalDate.of(2026, 12, 1)),
+				expense(2L, "Bus", "1.50", ExpenseCategory.TRANSPORT, LocalDate.of(2026, 12, 2)),
+				expense(3L, "Groceries", "40.25", ExpenseCategory.FOOD, LocalDate.of(2026, 12, 3))));
+
+		List<CategorySummaryDTO> result = expenseService.getCategorySummary();
+
+		// the order of a HashMap is not guaranteed, so compare through a map
+		Map<ExpenseCategory, CategorySummaryDTO> byCategory = result.stream()
+				.collect(Collectors.toMap(CategorySummaryDTO::category, Function.identity()));
+
+		assertThat(byCategory).hasSize(2);
+		assertThat(byCategory.get(ExpenseCategory.FOOD).totalExpenses()).isEqualByComparingTo("52.75");
+		assertThat(byCategory.get(ExpenseCategory.FOOD).numberOfExpenses()).isEqualTo(2);
+		assertThat(byCategory.get(ExpenseCategory.TRANSPORT).totalExpenses()).isEqualByComparingTo("1.50");
+		assertThat(byCategory.get(ExpenseCategory.TRANSPORT).numberOfExpenses()).isEqualTo(1);
+	}
+
+	@Test
+	@DisplayName("getCategorySummary does not return categories that have no expenses")
+	void getCategorySummary_categoryWithoutExpenses_isNotListed()
+	{
+		when(expenseRepository.findAll()).thenReturn(List.of(
+				expense(1L, "Pizza", "12.50", ExpenseCategory.FOOD, LocalDate.of(2026, 12, 1))));
+
+		List<CategorySummaryDTO> result = expenseService.getCategorySummary();
+
+		assertThat(result).extracting(CategorySummaryDTO::category)
+						  .containsExactly(ExpenseCategory.FOOD);
+	}
+
+	@Test
+	@DisplayName("getCategorySummary returns an empty list when there are no expenses")
+	void getCategorySummary_noExpenses_returnsEmptyList()
+	{
+		when(expenseRepository.findAll()).thenReturn(List.of());
+
+		assertThat(expenseService.getCategorySummary()).isEmpty();
+	}
+
+	@Test
+	@DisplayName("getCategorySummary adds amounts exactly, without double rounding errors (0.1 + 0.2)")
+	void getCategorySummary_decimalAmounts_sumIsExact()
+	{
+		when(expenseRepository.findAll()).thenReturn(List.of(
+				expense(1L, "A", "0.10", ExpenseCategory.OTHER, LocalDate.of(2026, 12, 1)),
+				expense(2L, "B", "0.20", ExpenseCategory.OTHER, LocalDate.of(2026, 12, 1))));
+
+		List<CategorySummaryDTO> result = expenseService.getCategorySummary();
+
+		assertThat(result.get(0).totalExpenses()).isEqualByComparingTo("0.30");
+	}
+
+	// ---------- getExpensesByCategoryAndMonth ----------
+
+	@Test
+	@DisplayName("getExpensesByCategoryAndMonth filters by category and by the first/last day of the month")
+	void getExpensesByCategoryAndMonth_returnsMappedList()
+	{
+		YearMonth month = YearMonth.of(2026, 12);
+		when(expenseRepository.findByCategoryAndDateBetween(
+				ExpenseCategory.FOOD, LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31)))
+				.thenReturn(List.of(
+						expense(1L, "Pizza", "12.50", ExpenseCategory.FOOD, LocalDate.of(2026, 12, 10))));
+
+		List<ExpenseResponseDTO> result = expenseService.getExpensesByCategoryAndMonth(ExpenseCategory.FOOD, month);
+
+		assertThat(result).hasSize(1);
+		assertThat(result.get(0).category()).isEqualTo(ExpenseCategory.FOOD);
+	}
+}

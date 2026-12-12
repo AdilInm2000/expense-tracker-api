@@ -4,10 +4,16 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
+import java.util.Map;
+import java.util.Locale.Category;
+import java.util.stream.Collectors;
+
+import javax.xml.catalog.CatalogException;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.expensetracker.dto.CategorySummaryDTO;
 import com.expensetracker.dto.ExpenseRequestDTO;
 import com.expensetracker.dto.ExpenseResponseDTO;
 import com.expensetracker.dto.MonthlySummaryDTO;
@@ -109,11 +115,58 @@ public class ExpenseService
 	{
 		if(low.compareTo(high) > 0)
 			throw new IllegalArgumentException("Minimum amount cannot be greater than maximum amount");
-		
+
 		List<Expense> expenses = expenseRepository.findByAmountBetween(low, high);
 
 		return expenses.stream()
 					   .map(e -> ExpenseMapper.toResponseDTO(e))
 					   .toList();
+	}
+	public List<CategorySummaryDTO> getCategorySummary()
+	{
+	    // Retrieve all expenses
+	    List<Expense> expenses = expenseRepository.findAll();
+
+	    // Group expenses by category
+	    Map<ExpenseCategory, List<Expense>> expensesByCategory = expenses.stream()
+	        .collect(Collectors.groupingBy(expense -> expense.getCategory()));
+
+	    // Calculate statistics for every category
+	    List<CategorySummaryDTO> summaries = expensesByCategory.entrySet().stream()
+	        .map(entry -> {
+
+	            // Get expenses belonging to the current category
+	            List<Expense> categoryExpenses = entry.getValue();
+
+	            // Calculate the total amount
+	            BigDecimal totalExpenses = categoryExpenses.stream()
+	                .map(expense -> expense.getAmount())
+	                .reduce(BigDecimal.ZERO, (a, b) -> a.add(b));
+
+	            // Count expenses
+	            long numberOfExpenses = categoryExpenses.size();
+
+	            // Create the summary for this category
+	            return new CategorySummaryDTO(
+	                entry.getKey(),
+	                totalExpenses,
+	                numberOfExpenses
+	            );
+	        })
+	        .toList();
+
+	    return summaries;
+	}
+
+	public List<ExpenseResponseDTO> getExpensesByCategoryAndMonth(
+	    ExpenseCategory category, YearMonth month)
+	{
+		LocalDate startDate = month.atDay(1);
+		LocalDate endDate = month.atEndOfMonth();
+		List<Expense> expenses = expenseRepository.findByCategoryAndDateBetween(category, startDate, endDate);
+
+	    return expenses.stream()
+	    	   .map(e -> ExpenseMapper.toResponseDTO(e))
+	    	   .toList();
 	}
 }
