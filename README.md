@@ -1,19 +1,22 @@
 # Expense Tracker API
 
-A RESTful Expense Tracker API built with **Java 21 and Spring Boot**. The application allows users to manage expenses, organize them by category, filter records and generate spending summaries.
+A RESTful Expense Tracker API built with **Java 21 and Spring Boot**. The application allows users to manage expenses, organize transactions by category, filter records and generate spending summaries.
 
-The project uses PostgreSQL for persistent data storage and Docker Compose to simplify application deployment.
+The project uses PostgreSQL for persistent data storage and Docker Compose for containerized application deployment.
 
 ## Features
 
 - **Expense Management:** Create, retrieve, update and delete expenses.
 - **Category Management:** Organize expenses using predefined categories.
-- **Filtering:** Retrieve expenses by category and month.
-- **Spending Summaries:** Calculate total expenses and expense counts grouped by category.
+- **Filtering:** Filter expenses by category, date range, amount range and month.
+- **Spending Summaries:** Calculate total expenses and expense counts grouped by category or month.
+- **Pagination:** Retrieve expenses in smaller pages using Spring Data JPA.
 - **Data Validation:** Validate incoming requests using Jakarta Bean Validation.
 - **Exception Handling:** Centralized exception handling with meaningful HTTP responses.
+- **API Documentation:** Interactive API documentation using Swagger UI and OpenAPI.
 - **Database Integration:** Persist data using Spring Data JPA and PostgreSQL.
 - **Containerization:** Run the application and database using Docker Compose.
+- **Unit Testing:** Test service-layer functionality using JUnit and Mockito.
 
 ## Technologies
 
@@ -23,11 +26,15 @@ The project uses PostgreSQL for persistent data storage and Docker Compose to si
 | Spring Boot | Backend framework |
 | Spring Web | REST API development |
 | Spring Data JPA | Database access and persistence |
-| Hibernate | ORM |
+| Hibernate | Object-relational mapping |
 | PostgreSQL 17 | Relational database |
 | Maven | Dependency management and build automation |
 | Docker | Application containerization |
 | Docker Compose | Multi-container orchestration |
+| Springdoc OpenAPI | API documentation |
+| Swagger UI | Interactive API exploration |
+| JUnit | Unit testing |
+| Mockito | Mocking dependencies in tests |
 | Git & GitHub | Version control |
 
 ## Project Structure
@@ -36,19 +43,24 @@ The project uses PostgreSQL for persistent data storage and Docker Compose to si
 expense-tracker-api/
 │
 ├── src/
-│   └── main/
-│       ├── java/
-│       │   └── com/expensetracker/
-│       │       ├── controller/
-│       │       ├── service/
-│       │       ├── repository/
-│       │       ├── entity/
-│       │       ├── dto/
-│       │       ├── mapper/
-│       │       └── exception/
-│       │
-│       └── resources/
-│           └── application.properties
+│   ├── main/
+│   │   ├── java/
+│   │   │   └── com/expensetracker/
+│   │   │       ├── config/
+│   │   │       ├── controller/
+│   │   │       ├── service/
+│   │   │       ├── repository/
+│   │   │       ├── model/
+│   │   │       ├── dto/
+│   │   │       ├── mapper/
+│   │   │       └── exception/
+│   │   │
+│   │   └── resources/
+│   │       └── application.properties
+│   │
+│   └── test/
+│       └── java/
+│           └── com/expensetracker/
 │
 ├── .dockerignore
 ├── .gitignore
@@ -129,7 +141,72 @@ Once the containers are running, the application will be available at:
 http://localhost:8080
 ```
 
-PostgreSQL is exposed on host port `5433`.
+### 5. Explore API Documentation
+
+Swagger UI provides an interactive interface to explore and test the available endpoints.
+
+Open:
+
+```text
+http://localhost:8080/swagger-ui.html
+```
+
+OpenAPI specification:
+
+```text
+http://localhost:8080/v3/api-docs
+```
+
+## API Endpoints
+
+The base URL is:
+
+```text
+/api/expenses
+```
+
+| Method | Endpoint | Description |
+|---|---|---|
+| POST | `/api/expenses` | Create an expense |
+| GET | `/api/expenses` | Retrieve expenses with pagination |
+| GET | `/api/expenses/{id}` | Retrieve an expense by ID |
+| PUT | `/api/expenses/{id}` | Update an expense |
+| DELETE | `/api/expenses/{id}` | Delete an expense |
+| GET | `/api/expenses/category/{category}` | Filter expenses by category |
+| GET | `/api/expenses/date-range` | Filter expenses by date range |
+| GET | `/api/expenses/monthly-summary` | Generate a monthly spending summary |
+| GET | `/api/expenses/amount-range` | Filter expenses by amount |
+| GET | `/api/expenses/category-summary` | Generate spending summaries by category |
+| GET | `/api/expenses/filter` | Filter expenses by category and month |
+
+## Pagination
+
+The expense retrieval endpoint supports pagination using Spring Data JPA.
+
+Example request:
+
+```http
+GET /api/expenses?page=0&size=10
+```
+
+This retrieves the first page containing up to 10 expenses.
+
+Pagination parameters:
+
+| Parameter | Description | Default |
+|---|---|---|
+| `page` | Page number (zero-based) | 0 |
+| `size` | Number of records per page | 20 |
+
+The response includes pagination metadata such as:
+
+- `content`: Expenses in the requested page.
+- `totalElements`: Total number of expenses.
+- `totalPages`: Total number of available pages.
+- `number`: Current page number.
+- `size`: Requested page size.
+- `first`: Whether this is the first page.
+- `last`: Whether this is the last page.
 
 ## Docker Commands
 
@@ -163,7 +240,7 @@ Stop and remove containers:
 docker compose down
 ```
 
-To rebuild the application after modifying the source code:
+Rebuild the application after modifying the source code:
 
 ```bash
 docker compose up -d --build
@@ -171,27 +248,27 @@ docker compose up -d --build
 
 **Note:** PostgreSQL data is stored in a named Docker volume, so it persists when containers are stopped or removed. Using `docker compose down -v` will also delete the volume and its database data.
 
-## API Functionality
+## Testing
 
-The API provides endpoints for:
+The project includes service-layer unit tests using JUnit and Mockito.
 
-| Functionality | Description |
-|---|---|
-| Expense CRUD | Create, retrieve, update and delete expenses |
-| Category filtering | Filter expenses by category |
-| Monthly filtering | Retrieve expenses for a specific month |
-| Category and month filtering | Combine category and monthly filters |
-| Category summaries | Calculate total spending and expense counts per category |
+Run the tests with Maven:
+
+```bash
+./mvnw clean test
+```
 
 ## Future Improvements
 
 Potential features to expand the project:
 
-- Redis caching for frequently requested summaries.
+- Sorting and more advanced pagination options.
 - Spring Security authentication and authorization.
 - JWT-based authentication.
-- Unit and integration testing.
-- API documentation with Swagger / OpenAPI.
+- Redis caching for frequently requested data.
+- Database schema migration using Flyway.
+- Integration testing.
+- CI/CD pipeline and deployment.
 
 ## Author
 
