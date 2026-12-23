@@ -5,11 +5,11 @@ import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
 import java.util.Map;
-import java.util.Locale.Category;
 import java.util.stream.Collectors;
 
-import javax.xml.catalog.CatalogException;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -41,7 +41,7 @@ public class ExpenseService
 
 		return ExpenseMapper.toResponseDTO(savedExpense);
 	}
-	public List<ExpenseResponseDTO> getAllExpenses()
+	/*public List<ExpenseResponseDTO> getAllExpenses()
 	{
 		List<Expense> allExpenses = expenseRepository.findAll();
 
@@ -50,6 +50,11 @@ public class ExpenseService
 		.toList();
 
 		return expenseResponseDTOs;
+	}*/
+	public Page<ExpenseResponseDTO> getAllExpenses(Pageable pageable)
+	{
+	    return expenseRepository.findAll(pageable)
+	            .map(e -> ExpenseMapper.toResponseDTO(e));
 	}
 	public List<ExpenseResponseDTO> getExpensesByCategory(ExpenseCategory category)
 	{

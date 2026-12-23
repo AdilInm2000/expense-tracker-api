@@ -23,6 +23,9 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import com.expensetracker.dto.CategorySummaryDTO;
@@ -97,29 +100,38 @@ class ExpenseServiceTest
 	// ---------- getAllExpenses ----------
 
 	@Test
-	@DisplayName("getAllExpenses maps every entity to a response DTO")
+	@DisplayName("getAllExpenses returns a page of mapped expenses")
 	void getAllExpenses_withData_returnsMappedList()
 	{
-		when(expenseRepository.findAll()).thenReturn(List.of(
-				expense(1L, "Pizza", "12.50", ExpenseCategory.FOOD, LocalDate.of(2026, 12, 1)),
-				expense(2L, "Bus", "1.50", ExpenseCategory.TRANSPORT, LocalDate.of(2026, 12, 2))));
+	    PageRequest pageable = PageRequest.of(0, 10);
 
-		List<ExpenseResponseDTO> result = expenseService.getAllExpenses();
+	    when(expenseRepository.findAll(pageable)).thenReturn(new PageImpl<>(List.of(
+	            expense(1L, "Pizza", "12.50", ExpenseCategory.FOOD, LocalDate.of(2026, 12, 1)),
+	            expense(2L, "Bus", "1.50", ExpenseCategory.TRANSPORT, LocalDate.of(2026, 12, 2))
+	    )));
 
-		assertThat(result).hasSize(2);
-		assertThat(result).extracting(ExpenseResponseDTO::description)
-						  .containsExactly("Pizza", "Bus");
-		assertThat(result).extracting(ExpenseResponseDTO::id)
-						  .containsExactly(1L, 2L);
+	    Page<ExpenseResponseDTO> result = expenseService.getAllExpenses(pageable);
+
+	    assertThat(result.getContent()).hasSize(2);
+	    assertThat(result.getContent()).extracting("description")
+	                                  .containsExactly("Pizza", "Bus");
+	    assertThat(result.getContent()).extracting("id")
+	                                  .containsExactly(1L, 2L);
 	}
 
 	@Test
-	@DisplayName("getAllExpenses returns an empty list when there are no expenses")
-	void getAllExpenses_noData_returnsEmptyList()
+	@DisplayName("getAllExpenses returns an empty page when there are no expenses")
+	void getAllExpenses_noData_returnsEmptyPage()
 	{
-		when(expenseRepository.findAll()).thenReturn(List.of());
+	    PageRequest pageable = PageRequest.of(0, 10);
 
-		assertThat(expenseService.getAllExpenses()).isEmpty();
+	    when(expenseRepository.findAll(pageable))
+	            .thenReturn(new PageImpl<>(List.of()));
+
+	    Page<ExpenseResponseDTO> result = expenseService.getAllExpenses(pageable);
+
+	    assertThat(result.getContent()).isEmpty();
+	    assertThat(result.getTotalElements()).isZero();
 	}
 
 	// ---------- getExpensesByCategory ----------
