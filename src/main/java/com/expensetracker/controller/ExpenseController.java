@@ -60,8 +60,19 @@ public class ExpenseController
 	}
 
 	@Operation(
-		summary = "Get all expenses",
-		description = "Retrieve all expenses stored in the database"
+	    summary = "Get all expenses",
+	    description = """
+	            Retrieves expenses using pagination and sorting.
+
+	            Pagination parameters:
+	            - page: Page number (starts at 0).
+	            - size: Number of expenses per page.
+
+	            Sorting examples:
+	            - sort=date,desc (newest first).
+	            - sort=date,asc (oldest first).
+	            - sort=amount,desc (highest amount first).
+	            """
 	)
 	@ApiResponses(
 		@ApiResponse(responseCode = "200", description = "Expenses retrieved successfully")
