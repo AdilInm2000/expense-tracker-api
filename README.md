@@ -1,22 +1,35 @@
 # Expense Tracker API
 
-A RESTful Expense Tracker API built with **Java 21 and Spring Boot**. The application allows users to manage expenses, organize transactions by category, filter records and generate spending summaries.
+A RESTful Expense Tracker API built with **Java 21 and Spring Boot**. The application allows users to manage expenses, organize transactions by category, apply filters, and generate spending summaries.
 
-The project uses PostgreSQL for persistent data storage and Docker Compose for containerized application deployment.
+The project uses PostgreSQL for persistent data storage and Docker Compose for containerized deployment. It also implements JWT-based authentication using Spring Security to protect API endpoints.
 
 ## Features
 
-- **Expense Management:** Create, retrieve, update and delete expenses.
-- **Category Management:** Organize expenses using predefined categories.
-- **Filtering:** Filter expenses by category, date range, amount range and month.
-- **Spending Summaries:** Calculate total expenses and expense counts grouped by category or month.
-- **Pagination:** Retrieve expenses in smaller pages using Spring Data JPA.
-- **Data Validation:** Validate incoming requests using Jakarta Bean Validation.
-- **Exception Handling:** Centralized exception handling with meaningful HTTP responses.
-- **API Documentation:** Interactive API documentation using Swagger UI and OpenAPI.
-- **Database Integration:** Persist data using Spring Data JPA and PostgreSQL.
-- **Containerization:** Run the application and database using Docker Compose.
-- **Unit Testing:** Test service-layer functionality using JUnit and Mockito.
+### Expense Management
+- Create, retrieve, update and delete expenses.
+- Organize expenses using predefined categories.
+- Filter expenses by category, date range and amount range.
+- Filter expenses by category and month.
+- Generate monthly and category-based spending summaries.
+- Pagination and sorting when retrieving expenses.
+
+### Authentication & Security
+- User registration and login.
+- Password hashing using BCrypt.
+- JWT generation using JJWT.
+- JWT signature verification and expiration.
+- Custom JWT authentication filter.
+- Stateless authentication with Spring Security.
+- Protected REST API endpoints.
+
+### Additional Features
+- Request validation using Jakarta Bean Validation.
+- Centralized exception handling with meaningful HTTP responses.
+- API documentation using Swagger UI and OpenAPI.
+- Unit testing with JUnit 5 and Mockito.
+- PostgreSQL database integration.
+- Docker and Docker Compose support.
 
 ## Technologies
 
@@ -25,17 +38,40 @@ The project uses PostgreSQL for persistent data storage and Docker Compose for c
 | Java 21 | Programming language |
 | Spring Boot | Backend framework |
 | Spring Web | REST API development |
-| Spring Data JPA | Database access and persistence |
-| Hibernate | Object-relational mapping |
+| Spring Security | Authentication and endpoint protection |
+| JJWT | JWT generation and validation |
+| BCrypt | Password hashing |
+| Spring Data JPA | Database access |
+| Hibernate | ORM |
 | PostgreSQL 17 | Relational database |
-| Maven | Dependency management and build automation |
+| Maven | Dependency management |
 | Docker | Application containerization |
 | Docker Compose | Multi-container orchestration |
 | Springdoc OpenAPI | API documentation |
-| Swagger UI | Interactive API exploration |
-| JUnit | Unit testing |
-| Mockito | Mocking dependencies in tests |
+| Swagger UI | Interactive API documentation |
+| JUnit 5 | Unit testing |
+| Mockito | Mocking dependencies |
 | Git & GitHub | Version control |
+
+## Authentication Flow
+
+The API uses stateless JWT authentication.
+
+1. A user registers through the registration endpoint.
+2. The password is hashed using BCrypt before being stored.
+3. The user logs in with their email and password.
+4. The application verifies the credentials.
+5. A signed JWT is generated and returned to the user.
+6. The client includes the token in the `Authorization` header when accessing protected endpoints.
+7. Spring Security validates the token through a custom authentication filter.
+
+Example authorization header:
+
+```http
+Authorization: Bearer <your-jwt-token>
+```
+
+The JWT contains the user's email as its subject and includes issuance and expiration timestamps.
 
 ## Project Structure
 
@@ -48,31 +84,32 @@ expense-tracker-api/
 │   │   │   └── com/expensetracker/
 │   │   │       ├── config/
 │   │   │       ├── controller/
-│   │   │       ├── service/
-│   │   │       ├── repository/
-│   │   │       ├── model/
 │   │   │       ├── dto/
+│   │   │       ├── exception/
 │   │   │       ├── mapper/
-│   │   │       └── exception/
+│   │   │       ├── model/
+│   │   │       ├── repository/
+│   │   │       ├── security/
+│   │   │       └── service/
 │   │   │
 │   │   └── resources/
-│   │       └── application.properties
+│   │       └── application.properties/
 │   │
 │   └── test/
 │       └── java/
-│           └── com/expensetracker/
 │
 ├── .dockerignore
 ├── .gitignore
 ├── Dockerfile
 ├── compose.yaml
 ├── pom.xml
+├── mvnw
 └── README.md
 ```
 
 ## Expense Categories
 
-The application supports the following categories:
+The application supports the following predefined categories:
 
 - FOOD
 - TRANSPORT
@@ -90,18 +127,16 @@ The application supports the following categories:
 
 Make sure you have the following installed:
 
+- Java 21
 - Docker
 - Docker Compose
+- Git
 
 ### 1. Clone the repository
 
 ```bash
 git clone https://github.com/AdilInm2000/expense-tracker-api.git
-```
 
-Navigate into the project directory:
-
-```bash
 cd expense-tracker-api
 ```
 
@@ -110,12 +145,19 @@ cd expense-tracker-api
 Create a `.env` file in the project root:
 
 ```env
-DB_PASSWORD=your_secure_password
+DB_PASSWORD=your_secure_database_password
+JWT_SECRET=your_base64_encoded_jwt_secret
 ```
 
-Use a secure password of your choice.
+Generate a secure JWT secret using:
 
-**Important:** Never commit your `.env` file or expose database credentials in your repository.
+```bash
+openssl rand -base64 32
+```
+
+Copy the generated value into `JWT_SECRET`.
+
+**Important:** Never commit your `.env` file or expose database credentials and JWT secrets in your repository.
 
 ### 3. Start the application
 
@@ -127,25 +169,22 @@ docker compose up -d --build
 
 Docker Compose will:
 
-- Build the Spring Boot application using the Dockerfile.
+- Build the Spring Boot application.
 - Start a PostgreSQL 17 container.
 - Create the application database.
+- Pass database credentials and the JWT secret to the application container.
 - Wait for PostgreSQL to become healthy before starting Spring Boot.
 - Connect the application to PostgreSQL through the Docker network.
 
 ### 4. Access the API
 
-Once the containers are running, the application will be available at:
+Application:
 
 ```text
 http://localhost:8080
 ```
 
-### 5. Explore API Documentation
-
-Swagger UI provides an interactive interface to explore and test the available endpoints.
-
-Open:
+Swagger UI:
 
 ```text
 http://localhost:8080/swagger-ui.html
@@ -157,123 +196,58 @@ OpenAPI specification:
 http://localhost:8080/v3/api-docs
 ```
 
+Note: Spring Security currently protects all endpoints except `/api/auth/**`. Swagger endpoints may also require authentication unless explicitly permitted in the security configuration.
+
 ## API Endpoints
 
-The base URL is:
+### Authentication
 
-```text
-/api/expenses
-```
+| Method | Endpoint | Description | Authentication |
+|---|---|---|---|
+| POST | `/api/auth/register` | Register a new user | Public |
+| POST | `/api/auth/login` | Authenticate and receive a JWT | Public |
+
+### Expense Management
+
+All expense endpoints require a valid JWT.
 
 | Method | Endpoint | Description |
 |---|---|---|
 | POST | `/api/expenses` | Create an expense |
-| GET | `/api/expenses` | Retrieve expenses with pagination |
+| GET | `/api/expenses` | Retrieve expenses with pagination and sorting |
 | GET | `/api/expenses/{id}` | Retrieve an expense by ID |
 | PUT | `/api/expenses/{id}` | Update an expense |
 | DELETE | `/api/expenses/{id}` | Delete an expense |
 | GET | `/api/expenses/category/{category}` | Filter expenses by category |
 | GET | `/api/expenses/date-range` | Filter expenses by date range |
-| GET | `/api/expenses/monthly-summary` | Generate a monthly spending summary |
+| GET | `/api/expenses/monthly-summary` | Retrieve monthly spending summary |
 | GET | `/api/expenses/amount-range` | Filter expenses by amount |
-| GET | `/api/expenses/category-summary` | Generate spending summaries by category |
+| GET | `/api/expenses/category-summary` | Retrieve spending grouped by category |
 | GET | `/api/expenses/filter` | Filter expenses by category and month |
 
-## Pagination
+### Pagination and Sorting
 
-The expense retrieval endpoint supports pagination using Spring Data JPA.
+The expense listing endpoint supports pagination and sorting.
 
-Example request:
+Example:
 
 ```http
-GET /api/expenses?page=0&size=10
+GET /api/expenses?page=0&size=10&sort=date,desc
 ```
 
-This retrieves the first page containing up to 10 expenses.
+Supported parameters:
 
-Pagination parameters:
+| Parameter | Description |
+|---|---|
+| `page` | Page number, starting from 0 |
+| `size` | Number of records per page |
+| `sort` | Property and sorting direction |
 
-| Parameter | Description | Default |
-|---|---|---|
-| `page` | Page number (zero-based) | 0 |
-| `size` | Number of records per page | 20 |
+Examples:
 
-The response includes pagination metadata such as:
+```text
+/api/expenses?page=0&size=10&sort=date,desc
 
-- `content`: Expenses in the requested page.
-- `totalElements`: Total number of expenses.
-- `totalPages`: Total number of available pages.
-- `number`: Current page number.
-- `size`: Requested page size.
-- `first`: Whether this is the first page.
-- `last`: Whether this is the last page.
+/api/expenses?page=0&size=10&sort=amount,desc
 
-## Docker Commands
-
-Check running containers:
-
-```bash
-docker compose ps
-```
-
-View application logs:
-
-```bash
-docker compose logs -f app
-```
-
-Stop the containers:
-
-```bash
-docker compose stop
-```
-
-Restart the containers:
-
-```bash
-docker compose start
-```
-
-Stop and remove containers:
-
-```bash
-docker compose down
-```
-
-Rebuild the application after modifying the source code:
-
-```bash
-docker compose up -d --build
-```
-
-**Note:** PostgreSQL data is stored in a named Docker volume, so it persists when containers are stopped or removed. Using `docker compose down -v` will also delete the volume and its database data.
-
-## Testing
-
-The project includes service-layer unit tests using JUnit and Mockito.
-
-Run the tests with Maven:
-
-```bash
-./mvnw clean test
-```
-
-## Future Improvements
-
-Potential features to expand the project:
-
-- Sorting and more advanced pagination options.
-- Spring Security authentication and authorization.
-- JWT-based authentication.
-- Redis caching for frequently requested data.
-- Database schema migration using Flyway.
-- Integration testing.
-- CI/CD pipeline and deployment.
-
-## Author
-
-**Adil Inmouh**
-
-Computer Science Student | Aspiring Java Backend Developer
-
-GitHub: https://github.com/AdilInm2000
+/api/expenses?page=0&size=10&sort
