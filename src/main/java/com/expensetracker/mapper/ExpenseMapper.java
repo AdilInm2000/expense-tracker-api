@@ -9,13 +9,14 @@ public class ExpenseMapper
 	//from dto -> entity
 	public static Expense toEntity(ExpenseRequestDTO dtoRequest)
 	{
+	    Expense expense = new Expense();
 
-		return new Expense(
-						   dtoRequest.description(),
-						   dtoRequest.amount(),
-						   dtoRequest.category(),
-						   dtoRequest.date()
-						   );
+	    expense.setDescription(dtoRequest.description());
+	    expense.setAmount(dtoRequest.amount());
+	    expense.setCategory(dtoRequest.category());
+	    expense.setDate(dtoRequest.date());
+
+	    return expense;
 	}
 	//from entity -> responseDto
 	public static ExpenseResponseDTO toResponseDTO(Expense expense)

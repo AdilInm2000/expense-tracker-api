@@ -10,6 +10,7 @@ import java.util.stream.Collectors;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,25 +22,39 @@ import com.expensetracker.exception.ExpenseNotFoundException;
 import com.expensetracker.mapper.ExpenseMapper;
 import com.expensetracker.model.Expense;
 import com.expensetracker.model.ExpenseCategory;
+import com.expensetracker.model.User;
 import com.expensetracker.repository.ExpenseRepository;
+import com.expensetracker.repository.UserRepository;
 
 
 @Service
 public class ExpenseService
 {
 	private final ExpenseRepository expenseRepository;
+	private final UserRepository userRepository;
 
-	public ExpenseService(ExpenseRepository expenseRepository)
+	public ExpenseService(ExpenseRepository expenseRepository, UserRepository userRepository)
 	{
+		this.userRepository = userRepository;
 		this.expenseRepository = expenseRepository;
 	}
 
 	public ExpenseResponseDTO createExpense(ExpenseRequestDTO dtoRequest)
 	{
-		Expense savedExpense = expenseRepository
-							   .save(ExpenseMapper.toEntity(dtoRequest));
+	    // Get the currently authenticated user.
+	    User user = getCurrentUser();
 
-		return ExpenseMapper.toResponseDTO(savedExpense);
+	    // Convert the request DTO into an Expense entity.
+	    Expense expense = ExpenseMapper.toEntity(dtoRequest);
+
+	    // Assign the authenticated user as the expense owner.
+	    expense.setUser(user);
+
+	    // Save the expense in PostgreSQL.
+	    Expense savedExpense = expenseRepository.save(expense);
+
+	    // Convert the saved entity into a response DTO.
+	    return ExpenseMapper.toResponseDTO(savedExpense);
 	}
 	/*public List<ExpenseResponseDTO> getAllExpenses()
 	{
@@ -51,55 +66,103 @@ public class ExpenseService
 
 		return expenseResponseDTOs;
 	}*/
-	public Page<ExpenseResponseDTO> getAllExpenses(Pageable pageable)
+	/*public Page<ExpenseResponseDTO> getAllExpenses(Pageable pageable)
 	{
 	    return expenseRepository.findAll(pageable)
+	            .map(e -> ExpenseMapper.toResponseDTO(e));
+	}*/
+	public Page<ExpenseResponseDTO> getAllExpenses(Pageable pageable)
+	{
+	    User user = getCurrentUser();
+
+	    return expenseRepository.findAllByUserId(user.getId(), pageable)
 	            .map(e -> ExpenseMapper.toResponseDTO(e));
 	}
 	public List<ExpenseResponseDTO> getExpensesByCategory(ExpenseCategory category)
 	{
-		List<Expense> searchedExpenses = expenseRepository.findByCategory(category);
+	    // Get the authenticated user
+	    User user = getCurrentUser();
 
-		List<ExpenseResponseDTO> expenseResponseDTOs = searchedExpenses.stream()
-		.map(e-> ExpenseMapper.toResponseDTO(e))
-		.toList();
+	    // Retrieve only this user's expenses in the requested category
+	    List<Expense> searchedExpenses =
+	            expenseRepository.findByUserIdAndCategory(user.getId(), category);
 
-		return expenseResponseDTOs;
+	    // Convert entities into DTOs
+	    List<ExpenseResponseDTO> expenseResponseDTOs = searchedExpenses.stream()
+	            .map(e -> ExpenseMapper.toResponseDTO(e))
+	            .toList();
+
+	    return expenseResponseDTOs;
 	}
 	public ExpenseResponseDTO getExpenseById(Long id)
 	{
-		Expense found = expenseRepository.findById(id).orElseThrow(()-> new ExpenseNotFoundException(id));
-		
-		return ExpenseMapper.toResponseDTO(found);
+	    // Get the currently authenticated user.
+	    User user = getCurrentUser();
+
+	    // Find the expense by ID.
+	    Expense found = expenseRepository.findById(id)
+	            .orElseThrow(() -> new ExpenseNotFoundException(id));
+
+	    // Verify that the expense belongs to the authenticated user.
+	    if (!found.getUser().getId().equals(user.getId()))
+	    {
+	        throw new ExpenseNotFoundException(id);
+	    }
+
+	    return ExpenseMapper.toResponseDTO(found);
 	}
 	public void deleteExpense(Long id)
 	{
-		if(!expenseRepository.existsById(id))
-			throw new ExpenseNotFoundException(id);
-		expenseRepository.deleteById(id);
+	    User user = getCurrentUser();
+
+	    Expense expense = expenseRepository.findById(id)
+	            .orElseThrow(() -> new ExpenseNotFoundException(id));
+
+	    if (!expense.getUser().getId().equals(user.getId()))
+	    {
+	        throw new ExpenseNotFoundException(id);
+	    }
+
+	    expenseRepository.delete(expense);
 	}
 	@Transactional
 	public ExpenseResponseDTO updateExpense(Long id, ExpenseRequestDTO dtoRequest)
 	{
-		//get requested expense
-		Expense expense = expenseRepository.findById(id)
-						   .orElseThrow(()-> new ExpenseNotFoundException(id));
-		//update expense data
-		expense.setDescription(dtoRequest.description());
-		expense.setAmount(dtoRequest.amount());
-		expense.setCategory(dtoRequest.category());
-		expense.setDate(dtoRequest.date());
+	    // Get the authenticated user
+	    User user = getCurrentUser();
 
-		//save expense
-		return ExpenseMapper.toResponseDTO(expenseRepository.save(expense));
+	    // Get the requested expense
+	    Expense expense = expenseRepository.findById(id)
+	            .orElseThrow(() -> new ExpenseNotFoundException(id));
+
+	    // Verify that the expense belongs to the authenticated user
+	    if (!expense.getUser().getId().equals(user.getId()))
+	    {
+	        throw new ExpenseNotFoundException(id);
+	    }
+
+	    // Update expense data
+	    expense.setDescription(dtoRequest.description());
+	    expense.setAmount(dtoRequest.amount());
+	    expense.setCategory(dtoRequest.category());
+	    expense.setDate(dtoRequest.date());
+
+	    // Save expense
+	    return ExpenseMapper.toResponseDTO(expenseRepository.save(expense));
 	}
 	public List<ExpenseResponseDTO> getExpensesByDateRange(LocalDate start, LocalDate end)
 	{
-		List<Expense> expenses = expenseRepository.findByDateBetween(start, end);
+	    // Get the authenticated user
+	    User user = getCurrentUser();
 
-		return expenses.stream()
-					   .map(e -> ExpenseMapper.toResponseDTO(e))
-					   .toList();
+	    // Retrieve only this user's expenses within the requested date range
+	    List<Expense> expenses = expenseRepository.findByUserIdAndDateBetween(
+	            user.getId(), start, end);
+
+	    // Convert entities into DTOs
+	    return expenses.stream()
+	            .map(e -> ExpenseMapper.toResponseDTO(e))
+	            .toList();
 	}
 	public MonthlySummaryDTO getMonthlySummary(YearMonth month)
 	{
@@ -173,5 +236,17 @@ public class ExpenseService
 	    return expenses.stream()
 	    	   .map(e -> ExpenseMapper.toResponseDTO(e))
 	    	   .toList();
+	}
+
+	private User getCurrentUser()
+	{
+	    // Get the authenticated user's email from Spring Security.
+	    String email = SecurityContextHolder.getContext()
+	            .getAuthentication()
+	            .getName();
+
+	    // Find the corresponding user in the database.
+	    return userRepository.findByEmail(email)
+	            .orElseThrow(() -> new IllegalStateException("Authenticated user not found"));
 	}
 }

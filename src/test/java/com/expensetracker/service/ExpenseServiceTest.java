@@ -10,12 +10,14 @@ import static org.mockito.Mockito.when;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import static org.mockito.Mockito.lenient;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -35,8 +37,14 @@ import com.expensetracker.dto.MonthlySummaryDTO;
 import com.expensetracker.exception.ExpenseNotFoundException;
 import com.expensetracker.model.Expense;
 import com.expensetracker.model.ExpenseCategory;
+import com.expensetracker.model.User;
 import com.expensetracker.repository.ExpenseRepository;
 
+import com.expensetracker.repository.UserRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.springframework.security.core.context.SecurityContextHolder;
+
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 /**
  * Unit tests for ExpenseService.
  * The repository is mocked, so no Spring context and no database are needed.
@@ -45,20 +53,58 @@ import com.expensetracker.repository.ExpenseRepository;
 class ExpenseServiceTest
 {
 	@Mock
+	private UserRepository userRepository;
+
+	@Mock
 	private ExpenseRepository expenseRepository;
 
 	@InjectMocks
 	private ExpenseService expenseService;
 
+	private final User testUser =
+	        new User("John", "john@example.com", "password123");
+
 	// ---------- helpers ----------
 
 	// The entity has no setId(), so we set the generated id by reflection
 	private Expense expense(Long id, String description, String amount,
-							ExpenseCategory category, LocalDate date)
+	                        ExpenseCategory category, LocalDate date)
 	{
-		Expense expense = new Expense(description, new BigDecimal(amount), category, date);
-		ReflectionTestUtils.setField(expense, "id", id);
-		return expense;
+		User user = testUser;
+	    Expense expense = new Expense(
+	        description,
+	        new BigDecimal(amount),
+	        category,
+	        date,
+	        user
+	    );
+
+	    ReflectionTestUtils.setField(expense, "id", id);
+
+	    return expense;
+	}
+
+	private void authenticateAs(String email)
+	{
+	    UsernamePasswordAuthenticationToken authentication =
+	            new UsernamePasswordAuthenticationToken(
+	                    email,
+	                    null,
+	                    Collections.emptyList()
+	            );
+
+	    SecurityContextHolder.getContext().setAuthentication(authentication);
+	}
+
+	@BeforeEach
+	void setUp()
+	{
+	    authenticateAs("john@example.com");
+
+	    ReflectionTestUtils.setField(testUser, "id", 1L);
+
+	    lenient().when(userRepository.findByEmail("john@example.com"))
+	            .thenReturn(Optional.of(testUser));
 	}
 
 	private ExpenseRequestDTO request(String description, String amount,
@@ -105,7 +151,8 @@ class ExpenseServiceTest
 	{
 	    PageRequest pageable = PageRequest.of(0, 10);
 
-	    when(expenseRepository.findAll(pageable)).thenReturn(new PageImpl<>(List.of(
+	    when(expenseRepository.findAllByUserId(testUser.getId(), pageable))
+	    .thenReturn(new PageImpl<>(List.of(
 	            expense(1L, "Pizza", "12.50", ExpenseCategory.FOOD, LocalDate.of(2026, 12, 1)),
 	            expense(2L, "Bus", "1.50", ExpenseCategory.TRANSPORT, LocalDate.of(2026, 12, 2))
 	    )));
@@ -125,7 +172,7 @@ class ExpenseServiceTest
 	{
 	    PageRequest pageable = PageRequest.of(0, 10);
 
-	    when(expenseRepository.findAll(pageable))
+	    when(expenseRepository.findAllByUserId(testUser.getId(), pageable))
 	            .thenReturn(new PageImpl<>(List.of()));
 
 	    Page<ExpenseResponseDTO> result = expenseService.getAllExpenses(pageable);
@@ -140,7 +187,8 @@ class ExpenseServiceTest
 	@DisplayName("getExpensesByCategory returns the expenses of that category")
 	void getExpensesByCategory_existingCategory_returnsMappedList()
 	{
-		when(expenseRepository.findByCategory(ExpenseCategory.FOOD)).thenReturn(List.of(
+		when(expenseRepository.findByUserIdAndCategory(testUser.getId(), ExpenseCategory.FOOD))
+        .thenReturn(List.of(
 				expense(1L, "Pizza", "12.50", ExpenseCategory.FOOD, LocalDate.of(2026, 12, 1)),
 				expense(3L, "Groceries", "40.00", ExpenseCategory.FOOD, LocalDate.of(2026, 12, 3))));
 
@@ -179,27 +227,35 @@ class ExpenseServiceTest
 	// ---------- deleteExpense ----------
 
 	@Test
-	@DisplayName("deleteExpense deletes the expense when it exists")
+	@DisplayName("deleteExpense deletes the expense when it belongs to the current user")
 	void deleteExpense_existingId_deletes()
 	{
-		when(expenseRepository.existsById(1L)).thenReturn(true);
+	    Expense existing = expense(
+	            1L, "Pizza", "12.50",
+	            ExpenseCategory.FOOD,
+	            LocalDate.of(2026, 12, 1)
+	    );
 
-		expenseService.deleteExpense(1L);
+	    when(expenseRepository.findById(1L))
+	            .thenReturn(Optional.of(existing));
 
-		verify(expenseRepository).deleteById(1L);
+	    expenseService.deleteExpense(1L);
+
+	    verify(expenseRepository).delete(existing);
 	}
 
 	@Test
-	@DisplayName("deleteExpense throws and deletes nothing when the id does not exist")
+	@DisplayName("deleteExpense throws when the expense does not exist")
 	void deleteExpense_missingId_throwsNotFoundAndDoesNotDelete()
 	{
-		when(expenseRepository.existsById(99L)).thenReturn(false);
+	    when(expenseRepository.findById(99L))
+	            .thenReturn(Optional.empty());
 
-		assertThatThrownBy(() -> expenseService.deleteExpense(99L))
-				.isInstanceOf(ExpenseNotFoundException.class)
-				.hasMessageContaining("99");
+	    assertThatThrownBy(() -> expenseService.deleteExpense(99L))
+	            .isInstanceOf(ExpenseNotFoundException.class)
+	            .hasMessageContaining("99");
 
-		verify(expenseRepository, never()).deleteById(any());
+	    verify(expenseRepository, never()).delete(any(Expense.class));
 	}
 
 	// ---------- updateExpense ----------
@@ -238,6 +294,43 @@ class ExpenseServiceTest
 		verify(expenseRepository, never()).save(any());
 	}
 
+	@Test
+	@DisplayName("updateExpense throws when the expense belongs to another user")
+	void updateExpense_otherUsersExpense_throwsNotFoundAndDoesNotSave()
+	{
+	    User anotherUser = new User(
+	            "Alice", "alice@example.com", "password123"
+	    );
+
+	    ReflectionTestUtils.setField(anotherUser, "id", 2L);
+
+	    Expense anotherUsersExpense = new Expense(
+	            "Shopping",
+	            new BigDecimal("50.00"),
+	            ExpenseCategory.SHOPPING,
+	            LocalDate.of(2026, 12, 1),
+	            anotherUser
+	    );
+
+	    ReflectionTestUtils.setField(anotherUsersExpense, "id", 99L);
+
+	    when(expenseRepository.findById(99L))
+	            .thenReturn(Optional.of(anotherUsersExpense));
+
+	    ExpenseRequestDTO request = request(
+	            "New shopping",
+	            "75.00",
+	            ExpenseCategory.SHOPPING,
+	            LocalDate.of(2026, 12, 5)
+	    );
+
+	    assertThatThrownBy(() -> expenseService.updateExpense(99L, request))
+	            .isInstanceOf(ExpenseNotFoundException.class)
+	            .hasMessageContaining("99");
+
+	    verify(expenseRepository, never()).save(any(Expense.class));
+	}
+
 	// ---------- getExpensesByDateRange ----------
 
 	@Test
@@ -246,7 +339,8 @@ class ExpenseServiceTest
 	{
 		LocalDate start = LocalDate.of(2026, 12, 1);
 		LocalDate end = LocalDate.of(2026, 12, 31);
-		when(expenseRepository.findByDateBetween(start, end)).thenReturn(List.of(
+		when(expenseRepository.findByUserIdAndDateBetween(testUser.getId(), start, end))
+		.thenReturn(List.of(
 				expense(1L, "Pizza", "12.50", ExpenseCategory.FOOD, LocalDate.of(2026, 12, 10))));
 
 		List<ExpenseResponseDTO> result = expenseService.getExpensesByDateRange(start, end);

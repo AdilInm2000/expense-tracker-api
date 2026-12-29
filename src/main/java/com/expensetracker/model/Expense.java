@@ -7,9 +7,12 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
 @Entity
@@ -25,17 +28,21 @@ public class Expense
 	@Enumerated(EnumType.STRING)
 	private ExpenseCategory category;
 	private LocalDate date;
+	@ManyToOne(fetch = FetchType.LAZY, optional = false)
+	@JoinColumn(name = "user_id", nullable = false)
+	private User user;
 
-	protected Expense()
+	public Expense()
 	{}
 
 	public Expense(String description, BigDecimal amount,
-				   ExpenseCategory category, LocalDate date)
+	        ExpenseCategory category, LocalDate date, User user)
 	{
-		this.description = description;
-		this.category = category;
-		this.amount = amount;
-		this.date = date;
+	    this.description = description;
+	    this.amount = amount;
+	    this.category = category;
+	    this.date = date;
+	    this.user = user;
 	}
 
 	public Long getId()
@@ -58,6 +65,10 @@ public class Expense
 	{
 		return date;
 	}
+	public User getUser()
+	{
+	    return user;
+	}
 	public void setDescription(String description)
 	{
 		this.description = description;
@@ -77,6 +88,11 @@ public class Expense
 	@Override
 	public String toString() {
 	    return "Expense{description='" + description + "', amount=" + amount +", "+ date +"}";
+	}
+
+	public void setUser(User user)
+	{
+		this.user = user;
 	}
 
 }
