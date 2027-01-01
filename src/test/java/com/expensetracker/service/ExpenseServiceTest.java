@@ -61,6 +61,9 @@ class ExpenseServiceTest
 	@InjectMocks
 	private ExpenseService expenseService;
 
+	private final User alice =
+			new User("Alice", "alice@example.com", "password123");
+
 	private final User testUser =
 	        new User("John", "john@example.com", "password123");
 
@@ -355,44 +358,58 @@ class ExpenseServiceTest
 	@DisplayName("getMonthlySummary sums the amounts and counts the expenses of the month")
 	void getMonthlySummary_withExpenses_returnsTotalAndCount()
 	{
-		YearMonth month = YearMonth.of(2026, 12);
-		when(expenseRepository.findByDateBetween(LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31)))
-				.thenReturn(List.of(
-						expense(1L, "Pizza", "12.50", ExpenseCategory.FOOD, LocalDate.of(2026, 12, 1)),
-						expense(2L, "Bus", "1.50", ExpenseCategory.TRANSPORT, LocalDate.of(2026, 12, 2)),
-						expense(3L, "Groceries", "40.25", ExpenseCategory.FOOD, LocalDate.of(2026, 12, 3))));
+	    YearMonth month = YearMonth.of(2026, 12);
 
-		MonthlySummaryDTO summary = expenseService.getMonthlySummary(month);
+	    when(expenseRepository.findByUserIdAndDateBetween(
+	            testUser.getId(),
+	            LocalDate.of(2026, 12, 1),
+	            LocalDate.of(2026, 12, 31)))
+	            .thenReturn(List.of(
+	                    expense(1L, "Pizza", "12.50", ExpenseCategory.FOOD, LocalDate.of(2026, 12, 1)),
+	                    expense(2L, "Bus", "1.50", ExpenseCategory.TRANSPORT, LocalDate.of(2026, 12, 2)),
+	                    expense(3L, "Groceries", "40.25", ExpenseCategory.FOOD, LocalDate.of(2026, 12, 3))));
 
-		assertThat(summary.month()).isEqualTo(month);
-		assertThat(summary.totalExpenses()).isEqualByComparingTo("54.25");
-		assertThat(summary.numberOfExpenses()).isEqualTo(3);
+	    MonthlySummaryDTO summary = expenseService.getMonthlySummary(month);
+
+	    assertThat(summary.month()).isEqualTo(month);
+	    assertThat(summary.totalExpenses()).isEqualByComparingTo("54.25");
+	    assertThat(summary.numberOfExpenses()).isEqualTo(3);
 	}
 
 	@Test
 	@DisplayName("getMonthlySummary returns zero total and zero count for a month without expenses")
 	void getMonthlySummary_noExpenses_returnsZero()
 	{
-		YearMonth month = YearMonth.of(2026, 11);
-		when(expenseRepository.findByDateBetween(LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30)))
-				.thenReturn(List.of());
+	    YearMonth month = YearMonth.of(2026, 11);
 
-		MonthlySummaryDTO summary = expenseService.getMonthlySummary(month);
+	    when(expenseRepository.findByUserIdAndDateBetween(
+	            testUser.getId(),
+	            LocalDate.of(2026, 11, 1),
+	            LocalDate.of(2026, 11, 30)))
+	            .thenReturn(List.of());
 
-		assertThat(summary.totalExpenses()).isEqualByComparingTo(BigDecimal.ZERO);
-		assertThat(summary.numberOfExpenses()).isZero();
+	    MonthlySummaryDTO summary = expenseService.getMonthlySummary(month);
+
+	    assertThat(summary.totalExpenses()).isEqualByComparingTo(BigDecimal.ZERO);
+	    assertThat(summary.numberOfExpenses()).isZero();
 	}
 
 	@Test
 	@DisplayName("getMonthlySummary uses the real last day of the month (February, non-leap year)")
 	void getMonthlySummary_february_usesLastDayOfMonth()
 	{
-		when(expenseRepository.findByDateBetween(LocalDate.of(2026, 2, 1), LocalDate.of(2026, 2, 28)))
-				.thenReturn(List.of());
+	    when(expenseRepository.findByUserIdAndDateBetween(
+	            testUser.getId(),
+	            LocalDate.of(2026, 2, 1),
+	            LocalDate.of(2026, 2, 28)))
+	            .thenReturn(List.of());
 
-		expenseService.getMonthlySummary(YearMonth.of(2026, 2));
+	    expenseService.getMonthlySummary(YearMonth.of(2026, 2));
 
-		verify(expenseRepository).findByDateBetween(LocalDate.of(2026, 2, 1), LocalDate.of(2026, 2, 28));
+	    verify(expenseRepository).findByUserIdAndDateBetween(
+	            testUser.getId(),
+	            LocalDate.of(2026, 2, 1),
+	            LocalDate.of(2026, 2, 28));
 	}
 
 	// ---------- getExpensesByAmountRange ----------
@@ -403,9 +420,11 @@ class ExpenseServiceTest
 	{
 		BigDecimal low = new BigDecimal("10.00");
 		BigDecimal high = new BigDecimal("50.00");
-		when(expenseRepository.findByAmountBetween(low, high)).thenReturn(List.of(
-				expense(1L, "Pizza", "12.50", ExpenseCategory.FOOD, LocalDate.of(2026, 12, 1))));
-
+		when(expenseRepository.findByUserIdAndAmountBetween(
+		        testUser.getId(), low, high))
+		        .thenReturn(List.of(
+		                expense(1L, "Pizza", "12.50", ExpenseCategory.FOOD,
+		                        LocalDate.of(2026, 12, 1))));
 		List<ExpenseResponseDTO> result = expenseService.getExpensesByAmountRange(low, high);
 
 		assertThat(result).hasSize(1);
@@ -417,8 +436,9 @@ class ExpenseServiceTest
 	void getExpensesByAmountRange_equalBounds_isAllowed()
 	{
 		BigDecimal amount = new BigDecimal("10.00");
-		when(expenseRepository.findByAmountBetween(amount, amount)).thenReturn(List.of());
-
+		when(expenseRepository.findByUserIdAndAmountBetween(
+		        testUser.getId(), amount, amount))
+		        .thenReturn(List.of());
 		assertThat(expenseService.getExpensesByAmountRange(amount, amount)).isEmpty();
 	}
 
@@ -433,7 +453,8 @@ class ExpenseServiceTest
 				.isInstanceOf(IllegalArgumentException.class)
 				.hasMessageContaining("Minimum amount");
 
-		verify(expenseRepository, never()).findByAmountBetween(any(), any());
+		verify(expenseRepository, never())
+			.findByUserIdAndAmountBetween(any(), any(), any());
 	}
 
 	@Test
@@ -442,7 +463,9 @@ class ExpenseServiceTest
 	{
 		BigDecimal low = new BigDecimal("10.0");
 		BigDecimal high = new BigDecimal("10.00");
-		when(expenseRepository.findByAmountBetween(low, high)).thenReturn(List.of());
+		when(expenseRepository.findByUserIdAndAmountBetween(
+		        testUser.getId(), low, high))
+		        .thenReturn(List.of());
 
 		assertThat(expenseService.getExpensesByAmountRange(low, high)).isEmpty();
 	}
@@ -453,7 +476,7 @@ class ExpenseServiceTest
 	@DisplayName("getCategorySummary returns one summary per category with total and count")
 	void getCategorySummary_multipleCategories_groupsTotalsAndCounts()
 	{
-		when(expenseRepository.findAll()).thenReturn(List.of(
+		when(expenseRepository.findAllByUserId(testUser.getId())).thenReturn(List.of(
 				expense(1L, "Pizza", "12.50", ExpenseCategory.FOOD, LocalDate.of(2026, 12, 1)),
 				expense(2L, "Bus", "1.50", ExpenseCategory.TRANSPORT, LocalDate.of(2026, 12, 2)),
 				expense(3L, "Groceries", "40.25", ExpenseCategory.FOOD, LocalDate.of(2026, 12, 3))));
@@ -475,7 +498,7 @@ class ExpenseServiceTest
 	@DisplayName("getCategorySummary does not return categories that have no expenses")
 	void getCategorySummary_categoryWithoutExpenses_isNotListed()
 	{
-		when(expenseRepository.findAll()).thenReturn(List.of(
+		when(expenseRepository.findAllByUserId(testUser.getId())).thenReturn(List.of(
 				expense(1L, "Pizza", "12.50", ExpenseCategory.FOOD, LocalDate.of(2026, 12, 1))));
 
 		List<CategorySummaryDTO> result = expenseService.getCategorySummary();
@@ -488,7 +511,7 @@ class ExpenseServiceTest
 	@DisplayName("getCategorySummary returns an empty list when there are no expenses")
 	void getCategorySummary_noExpenses_returnsEmptyList()
 	{
-		when(expenseRepository.findAll()).thenReturn(List.of());
+		when(expenseRepository.findAllByUserId(testUser.getId())).thenReturn(List.of());
 
 		assertThat(expenseService.getCategorySummary()).isEmpty();
 	}
@@ -497,7 +520,7 @@ class ExpenseServiceTest
 	@DisplayName("getCategorySummary adds amounts exactly, without double rounding errors (0.1 + 0.2)")
 	void getCategorySummary_decimalAmounts_sumIsExact()
 	{
-		when(expenseRepository.findAll()).thenReturn(List.of(
+		when(expenseRepository.findAllByUserId(testUser.getId())).thenReturn(List.of(
 				expense(1L, "A", "0.10", ExpenseCategory.OTHER, LocalDate.of(2026, 12, 1)),
 				expense(2L, "B", "0.20", ExpenseCategory.OTHER, LocalDate.of(2026, 12, 1))));
 
@@ -513,14 +536,42 @@ class ExpenseServiceTest
 	void getExpensesByCategoryAndMonth_returnsMappedList()
 	{
 		YearMonth month = YearMonth.of(2026, 12);
-		when(expenseRepository.findByCategoryAndDateBetween(
-				ExpenseCategory.FOOD, LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31)))
-				.thenReturn(List.of(
-						expense(1L, "Pizza", "12.50", ExpenseCategory.FOOD, LocalDate.of(2026, 12, 10))));
+		when(expenseRepository.findByUserIdAndCategoryAndDateBetween(
+		        testUser.getId(),
+		        ExpenseCategory.FOOD,
+		        LocalDate.of(2026, 12, 1),
+		        LocalDate.of(2026, 12, 31)))
+		        .thenReturn(List.of(
+		                expense(1L, "Pizza", "12.50",
+		                        ExpenseCategory.FOOD,
+		                        LocalDate.of(2026, 12, 10))));
 
 		List<ExpenseResponseDTO> result = expenseService.getExpensesByCategoryAndMonth(ExpenseCategory.FOOD, month);
 
 		assertThat(result).hasSize(1);
 		assertThat(result.get(0).category()).isEqualTo(ExpenseCategory.FOOD);
+	}
+
+	@Test
+	void getExpenseById_throwsExceptionWhenExpenseBelongsToAnotherUser()
+	{
+	    Expense aliceExpense = new Expense(
+	            "Shopping",
+	            new BigDecimal("50.00"),
+	            ExpenseCategory.SHOPPING,
+	            LocalDate.of(2026, 12, 20),
+	            alice
+	    );
+
+	    ReflectionTestUtils.setField(alice, "id", 2L);
+	    ReflectionTestUtils.setField(aliceExpense, "id", 100L);
+
+	    // John is authenticated (already configured in @BeforeEach)
+	    when(expenseRepository.findById(100L))
+	            .thenReturn(Optional.of(aliceExpense));
+
+	    // Act & Assert
+	    assertThatThrownBy(() -> expenseService.getExpenseById(100L))
+	            .isInstanceOf(ExpenseNotFoundException.class);
 	}
 }

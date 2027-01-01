@@ -166,25 +166,35 @@ public class ExpenseService
 	}
 	public MonthlySummaryDTO getMonthlySummary(YearMonth month)
 	{
-		LocalDate startDate = month.atDay(1);
-		LocalDate endDate = month.atEndOfMonth();
-		List<Expense> monthlyExpenses = expenseRepository.findByDateBetween(startDate, endDate);
+	    User user = getCurrentUser();
 
-		BigDecimal total = BigDecimal.ZERO;
-		for(Expense expense : monthlyExpenses)
-		{
-			total = total.add(expense.getAmount());
-		}
-		long numberOfExpenses = monthlyExpenses.size();
+	    LocalDate startDate = month.atDay(1);
+	    LocalDate endDate = month.atEndOfMonth();
 
-		return new MonthlySummaryDTO(month, total, numberOfExpenses);
+	    List<Expense> monthlyExpenses =
+	            expenseRepository.findByUserIdAndDateBetween(
+	                    user.getId(), startDate, endDate);
+
+	    BigDecimal total = BigDecimal.ZERO;
+
+	    for (Expense expense : monthlyExpenses)
+	    {
+	        total = total.add(expense.getAmount());
+	    }
+
+	    long numberOfExpenses = monthlyExpenses.size();
+
+	    return new MonthlySummaryDTO(month, total, numberOfExpenses);
 	}
 	public List<ExpenseResponseDTO> getExpensesByAmountRange(BigDecimal low, BigDecimal high)
 	{
 		if(low.compareTo(high) > 0)
 			throw new IllegalArgumentException("Minimum amount cannot be greater than maximum amount");
+	    
+	    User user = getCurrentUser();
 
-		List<Expense> expenses = expenseRepository.findByAmountBetween(low, high);
+		List<Expense> expenses = expenseRepository.findByUserIdAndAmountBetween(
+								 user.getId(), low, high);
 
 		return expenses.stream()
 					   .map(e -> ExpenseMapper.toResponseDTO(e))
@@ -192,8 +202,9 @@ public class ExpenseService
 	}
 	public List<CategorySummaryDTO> getCategorySummary()
 	{
+		User user = getCurrentUser();
 	    // Retrieve all expenses
-	    List<Expense> expenses = expenseRepository.findAll();
+	    List<Expense> expenses = expenseRepository.findAllByUserId(user.getId());
 
 	    // Group expenses by category
 	    Map<ExpenseCategory, List<Expense>> expensesByCategory = expenses.stream()
@@ -225,17 +236,22 @@ public class ExpenseService
 
 	    return summaries;
 	}
-
+	
 	public List<ExpenseResponseDTO> getExpensesByCategoryAndMonth(
-	    ExpenseCategory category, YearMonth month)
+	        ExpenseCategory category, YearMonth month)
 	{
-		LocalDate startDate = month.atDay(1);
-		LocalDate endDate = month.atEndOfMonth();
-		List<Expense> expenses = expenseRepository.findByCategoryAndDateBetween(category, startDate, endDate);
+	    User user = getCurrentUser();
+
+	    LocalDate startDate = month.atDay(1);
+	    LocalDate endDate = month.atEndOfMonth();
+
+	    List<Expense> expenses =
+	            expenseRepository.findByUserIdAndCategoryAndDateBetween(
+	                    user.getId(), category, startDate, endDate);
 
 	    return expenses.stream()
-	    	   .map(e -> ExpenseMapper.toResponseDTO(e))
-	    	   .toList();
+	            .map(e -> ExpenseMapper.toResponseDTO(e))
+	            .toList();
 	}
 
 	private User getCurrentUser()

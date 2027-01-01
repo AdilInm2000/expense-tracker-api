@@ -13,8 +13,15 @@ import com.expensetracker.model.ExpenseCategory;
 
 public interface ExpenseRepository extends JpaRepository<Expense, Long>
 {
+	List<Expense> findByUserIdAndCategoryAndDateBetween(
+	        Long userId,
+	        ExpenseCategory category,
+	        LocalDate startDate,
+	        LocalDate endDate);
+	List<Expense> findByUserIdAndAmountBetween(Long userId, BigDecimal low, BigDecimal high);
 	List<Expense> findByUserIdAndDateBetween(
 	        Long userId, LocalDate start, LocalDate end);
+	List<Expense> findAllByUserId(Long userId);
 	Page<Expense> findAllByUserId(Long userId, Pageable pageable);
 	List<Expense> findByUserIdAndCategory(Long userId, ExpenseCategory category);
 	List<Expense> findByCategory(ExpenseCategory category);
